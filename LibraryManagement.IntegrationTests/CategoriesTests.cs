@@ -16,6 +16,8 @@ public class CategoriesTests
     private WebApplicationFactory<Program> _factory;
     private HttpClient _client;
     private const string BaseUrl = "/api/categories";
+    private const string CategoryNameHistory = "History";
+    private const string CategoryNameBiography = "Biography";
 
     [OneTimeSetUp]
     public void OneTimeSetUp()
@@ -57,40 +59,58 @@ public class CategoriesTests
     [Test]
     public async Task GetById_ShouldReturnCategory()
     {
-        var createDto = new CreateCategoryDto { Name = "History" };
-        var createResponse = await _client.PostAsJsonAsync(BaseUrl, createDto);
-        var createCategory = await createResponse.Content
-            .ReadFromJsonAsync<ReadCategoryDto>();
+        var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
+        var createResponse = await PostAsync(createDto);
+        var createdCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse);
 
-        var getResponse = await _client.GetAsync($"{BaseUrl}/{createCategory!.Id}");
+        var getResponse = await GetByIdAsync(createdCategory!.Id);
 
         Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        var fetchedCategory = await getResponse.Content
-            .ReadFromJsonAsync<ReadCategoryDto>();
+        var fetchedCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(getResponse);
 
         Assert.That(fetchedCategory!.Name, Is.EqualTo(createDto.Name));
-        Assert.That(fetchedCategory!.Id, Is.EqualTo(createCategory.Id));
+        Assert.That(fetchedCategory!.Id, Is.EqualTo(createdCategory.Id));
     }
 
     [Test]
     public async Task Create_ShouldReturnCreated_WithCorrectData()
     {
-        var createDto = new CreateCategoryDto { Name = "History" };
+        var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
 
-        var createResponse = await _client.PostAsJsonAsync(BaseUrl, createDto);
+        var createResponse = await PostAsync(createDto);
 
         Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
-        var createdCategory = await createResponse.Content
-            .ReadFromJsonAsync<ReadCategoryDto>();
+        var createdCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse);
 
 
         Assert.That(createdCategory, Is.Not.Null);
         Assert.That(createdCategory.Name, Is.EqualTo(createDto.Name));
         Assert.That(createdCategory.Id, Is.GreaterThan(0));
 
-        Assert.That(createResponse.Headers.Location?.ToString(),
+        Assert.That(GetLocationFrom(createResponse),
             Does.Contain($"{BaseUrl}/{createdCategory.Id}"));
+    }
+
+    private static async Task<T?> ReadResponsePayloadAsync<T>(
+    HttpResponseMessage httpResponseMessage)
+    {
+        return await httpResponseMessage.Content.ReadFromJsonAsync<T>();
+    }
+
+    private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
+    {
+        return await _client.PostAsJsonAsync(BaseUrl, createDto);
+    }
+
+    private async Task<HttpResponseMessage> GetByIdAsync(int id)
+    {
+        return await _client.GetAsync($"{BaseUrl}/{id}");
+    }
+
+    private static string? GetLocationFrom(HttpResponseMessage createResponse)
+    {
+        return createResponse.Headers.Location?.ToString();
     }
 }
