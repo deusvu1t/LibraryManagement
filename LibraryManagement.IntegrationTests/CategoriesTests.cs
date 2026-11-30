@@ -39,8 +39,38 @@ public class CategoriesTests
     [OneTimeTearDown]
     public void OneTimeTearDown()
     {
-        _factory.Dispose();
         _client.Dispose();
+        _factory.Dispose();
+    }
+
+    [SetUp]
+    public async Task SetUp()
+    {
+        using var scope = _factory.Services.CreateScope();
+
+        var dbContext = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
+
+        await dbContext.Database.EnsureDeletedAsync();
+        await dbContext.Database.EnsureCreatedAsync();
+    }
+
+    [Test]
+    public async Task GetById_ShouldReturnCategory()
+    {
+        var createDto = new CreateCategoryDto { Name = "History" };
+        var createResponse = await _client.PostAsJsonAsync(BaseUrl, createDto);
+        var createCategory = await createResponse.Content
+            .ReadFromJsonAsync<ReadCategoryDto>();
+
+        var getResponse = await _client.GetAsync($"{BaseUrl}/{createCategory!.Id}");
+
+        Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var fetchedCategory = await getResponse.Content
+            .ReadFromJsonAsync<ReadCategoryDto>();
+
+        Assert.That(fetchedCategory!.Name, Is.EqualTo(createDto.Name));
+        Assert.That(fetchedCategory!.Id, Is.EqualTo(createCategory.Id));
     }
 
     [Test]
@@ -57,8 +87,8 @@ public class CategoriesTests
 
 
         Assert.That(createdCategory, Is.Not.Null);
-        Assert.That(createdCategory!.Name, Is.EqualTo(createDto.Name));
-        Assert.That(createdCategory!.Id, Is.GreaterThan(0));
+        Assert.That(createdCategory.Name, Is.EqualTo(createDto.Name));
+        Assert.That(createdCategory.Id, Is.GreaterThan(0));
 
         Assert.That(createResponse.Headers.Location?.ToString(),
             Does.Contain($"{BaseUrl}/{createdCategory.Id}"));
