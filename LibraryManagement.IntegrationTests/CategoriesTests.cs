@@ -1,6 +1,12 @@
 using System.Net;
+using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Categories;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace LibraryManagement.IntegrationTests;
 
@@ -14,7 +20,19 @@ public class CategoriesTests
     [OneTimeSetUp]
     public void OneTimeSetUp()
     {
-        _factory = new WebApplicationFactory<Program>();
+        _factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll(typeof(IDbContextOptionsConfiguration<LibraryDbContext>));
+                    services.RemoveAll(typeof(LibraryDbContext));
+
+                    services.AddDbContext<LibraryDbContext>(options =>
+                        options.UseInMemoryDatabase("CategoriesTests"));
+                });
+            });
         _client = _factory.CreateClient();
     }
 
