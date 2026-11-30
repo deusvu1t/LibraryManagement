@@ -26,8 +26,8 @@ public class CategoriesTests
                 builder.UseEnvironment("Testing");
                 builder.ConfigureServices(services =>
                 {
-                    services.RemoveAll(typeof(IDbContextOptionsConfiguration<LibraryDbContext>));
-                    services.RemoveAll(typeof(LibraryDbContext));
+                    services.RemoveAll<IDbContextOptionsConfiguration<LibraryDbContext>>();
+                    services.RemoveAll<LibraryDbContext>();
 
                     services.AddDbContext<LibraryDbContext>(options =>
                         options.UseInMemoryDatabase("CategoriesTests"));
@@ -49,10 +49,13 @@ public class CategoriesTests
         var createDto = new CreateCategoryDto { Name = "History" };
 
         var createResponse = await _client.PostAsJsonAsync(BaseUrl, createDto);
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
         var createdCategory = await createResponse.Content
             .ReadFromJsonAsync<ReadCategoryDto>();
 
-        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
         Assert.That(createdCategory, Is.Not.Null);
         Assert.That(createdCategory!.Name, Is.EqualTo(createDto.Name));
         Assert.That(createdCategory!.Id, Is.GreaterThan(0));
