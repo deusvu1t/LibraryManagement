@@ -113,6 +113,28 @@ public class CategoriesTests
             Does.Contain($"{BaseUrl}/{createdCategory.Id}"));
     }
 
+    [Test]
+    public async Task Update_ShouldReturnUpdatedCategory()
+    {
+        var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
+
+        var createResponse = await PostAsync(createDto);
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
+
+        var createdCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse);
+
+        var updateDto = new UpdateCategoryDto { Name = CategoryNameBiography };
+        var updateResponse = await PutAsync(updateDto, createdCategory!.Id);
+
+        Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var updatedCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(updateResponse);
+
+        Assert.That(updatedCategory!.Name, Is.EqualTo(CategoryNameBiography));
+        Assert.That(updatedCategory!.Id, Is.EqualTo(createdCategory.Id));
+    }
+
     private static async Task<T?> ReadResponsePayloadAsync<T>(
     HttpResponseMessage httpResponseMessage)
     {
@@ -122,6 +144,11 @@ public class CategoriesTests
     private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
     {
         return await _client.PostAsJsonAsync(BaseUrl, createDto);
+    }
+
+    private async Task<HttpResponseMessage> PutAsync<T>(T updateDto, int id)
+    {
+        return await _client.PutAsJsonAsync($"{BaseUrl}/{id}", updateDto);
     }
 
     private async Task<HttpResponseMessage> GetAllAsync()
