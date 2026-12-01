@@ -8,12 +8,13 @@ REST API для управления библиотекой: каталогом 
 - Частичное обновление автора через JSON Patch.
 - Читатели: создание, обновление, «мягкое» удаление (деактивация) и восстановление.
 - Выдача и возврат книг с учётом доступных экземпляров, статус выдачи (`Active`, `Returned`, `Overdue`) и история выдач читателя.
-- Постраничное получение всех списков, кроме списка категорий.
+- Постраничное получение всех списков, кроме общего списка категорий и истории выдач читателя.
 - Фильтрация и сортировка книг и выдач с возможностью сочетать условия.
 - Проверка входных данных и ответы об ошибках в формате Problem Details.
 - Защита от нарушения целостности данных: нельзя удалить автора или категорию с книгами, книгу с историей выдач, а также выдать книгу без свободных экземпляров или неактивному читателю.
 - Интерактивная документация Scalar и спецификация OpenAPI в режиме Development.
 - Заполнение базы демонстрационными данными в режиме Development.
+- Интеграционные тесты категорий на NUnit с `WebApplicationFactory` и базой данных в памяти (`EF Core InMemory`).
 
 ## Технологии
 
@@ -24,16 +25,17 @@ REST API для управления библиотекой: каталогом 
 | ErrorOr | Возврат ошибок из сервисов без исключений и их преобразование в HTTP-статусы |
 | FluentValidation | Валидация категорий и читателей через endpoint-фильтры |
 | Data Annotations | Валидация DTO книг, авторов и выдач |
-| Microsoft.AspNetCore.JsonPatch | Частичное обновление авторов (`PATCH`) |
+| Microsoft.AspNetCore.JsonPatch.SystemTextJson | Частичное обновление авторов (`PATCH`) |
 | Mapperly | Генерация преобразований между сущностями и DTO |
 | OpenAPI / Scalar | Спецификация API и интерфейс для выполнения запросов |
+| NUnit / WebApplicationFactory / EF Core InMemory | Интеграционные тесты категорий без подключения к PostgreSQL |
 
-Версии зависимостей указаны в [файле проекта](./LibraryManagement.Api/LibraryManagement.Api.csproj).
+Версии зависимостей указаны в [файле проекта API](./LibraryManagement.Api/LibraryManagement.Api.csproj) и [файле проекта тестов](./LibraryManagement.IntegrationTests/LibraryManagement.IntegrationTests.csproj).
 
 ## Требования
 
 - [.NET SDK 11](https://dotnet.microsoft.com/download/dotnet/11.0).
-- Запущенный сервер [PostgreSQL](https://www.postgresql.org/download/).
+- Запущенный сервер [PostgreSQL](https://www.postgresql.org/download/) (для запуска API и применения миграций).
 - Утилита `dotnet-ef` версии 11.x для применения миграций.
 - Клиент `psql` или другой инструмент для создания базы данных.
 
@@ -50,10 +52,10 @@ dotnet restore
 Если `dotnet-ef` ещё не установлен:
 
 ```powershell
-dotnet tool install --global dotnet-ef --prerelease
+dotnet tool install --global dotnet-ef
 ```
 
-Проект использует пакеты EF Core `11.0.0-rc.3`, поэтому версия `dotnet-ef` должна быть той же ветки 11.x. Проверить установленную версию можно командой `dotnet ef --version`, обновить — `dotnet tool update --global dotnet-ef --prerelease`.
+Проект использует пакеты EF Core `11.0.0`, поэтому версия `dotnet-ef` должна быть той же ветки 11.x. Проверить установленную версию можно командой `dotnet ef --version`, обновить — `dotnet tool update --global dotnet-ef`.
 
 ### 2. Настроить PostgreSQL
 
@@ -113,7 +115,7 @@ dotnet run --project LibraryManagement.Api --launch-profile http
 
 ## API
 
-Все списки отсортированы по `Id`, если порядок не задан параметрами сортировки.
+Постраничные списки отсортированы по `Id`, если порядок не задан параметрами сортировки. Исключения — список категорий (сортируется по `Name`) и история выдач читателя (сортируется по `LoanDate` от новых к старым).
 
 ### Книги
 
@@ -140,7 +142,7 @@ dotnet run --project LibraryManagement.Api --launch-profile http
 
 | Метод | Маршрут | Действие |
 | --- | --- | --- |
-| GET | `/api/categories` | Все категории без пагинации |
+| GET | `/api/categories` | Все категории, отсортированные по названию, без пагинации |
 | GET | `/api/categories/{id}` | Категория по идентификатору |
 | GET | `/api/categories/{id}/books` | Книги категории с пагинацией |
 | POST | `/api/categories` | Создать категорию |
@@ -253,6 +255,7 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 
 Маршруты реализованы в [CategoriesEndpoints.cs](./LibraryManagement.Api/Endpoints/CategoriesEndpoints.cs) как группа Minimal API с тегом `Categories`.
 
+- `GET /api/categories` возвращает все категории без пагинации, отсортированные по названию (`Name`).
 - Поле `name` обязательно: не пустая строка и не только пробелы, до 50 символов. Проверка выполняется FluentValidation через [ValidationFilter](./LibraryManagement.Api/Filters/ValidationFilter.cs).
 - Повтор названия возвращает `409 Conflict`. При обновлении можно оставить текущее название — проверка дубликатов исключает саму категорию.
 - Категорию с книгами удалить нельзя — `409 Conflict`. Сначала нужно удалить эти книги или назначить им другую категорию.
@@ -270,7 +273,7 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 
 Логика выдачи и возврата находится в [LoansService](./LibraryManagement.Api/Services/LoansService.cs).
 
-- Для `POST /api/loans` обязательны `bookId`, `memberId`, `loanDate` и `dueDate` (даты в формате `ГГГГ-ММ-ДД`). Дата возврата не может быть раньше даты выдачи.
+- Для `POST /api/loans` обязательны `bookId`, `memberId`, `loanDate` и `dueDate` (даты в формате `ГГГГ-ММ-ДД`). Срок возврата (`dueDate`) не может быть раньше даты выдачи (`loanDate`).
 - Книга и читатель должны существовать (иначе `400 Bad Request`). Если у книги нет доступных экземпляров или читатель неактивен, возвращается `409 Conflict`.
 - При успешной выдаче доступное количество экземпляров книги уменьшается на единицу.
 - `PATCH /api/loans/{id}/return` ставит сегодняшнюю дату в `returnDate` и возвращает экземпляр в наличие. Повторный возврат даёт `409 Conflict`.
@@ -357,6 +360,7 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 
 | Путь | Назначение |
 | --- | --- |
+| [LibraryManagement.slnx](./LibraryManagement.slnx) | Решение, объединяющее проекты API и интеграционных тестов |
 | [Program.cs](./LibraryManagement.Api/Program.cs) | Регистрация сервисов, middleware и маршрутов |
 | [Controllers](./LibraryManagement.Api/Controllers/) | API книг, авторов и выдач |
 | [Endpoints](./LibraryManagement.Api/Endpoints/) | Minimal API категорий и читателей |
@@ -372,11 +376,22 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 | [Middleware](./LibraryManagement.Api/Middleware/) | Обработка исключений и заголовок времени ответа `X-Response-Time-Ms` |
 | [RequestParameters](./LibraryManagement.Api/RequestParameters/) | Параметры пагинации, фильтрации и сортировки |
 | [Common](./LibraryManagement.Api/Common/), [CustomResults](./LibraryManagement.Api/CustomResults/), [Extensions](./LibraryManagement.Api/Extensions/) | Имена заголовков ответа, результат с пагинацией и вспомогательные методы |
+| [LibraryManagement.IntegrationTests](./LibraryManagement.IntegrationTests/) | Проект интеграционных тестов на NUnit |
+| [CategoriesTests.cs](./LibraryManagement.IntegrationTests/CategoriesTests.cs) | Интеграционные тесты эндпоинтов категорий (`GET`, `GET /{id}`, `POST`, `PUT`, `DELETE`) |
+| [HttpResponseMessageExtensions.cs](./LibraryManagement.IntegrationTests/Utils/HttpResponseMessageExtensions.cs) | Вспомогательные методы для проверки HTTP-ответов в тестах |
 
-## Сборка
+## Сборка и тестирование
+
+Сборка всего решения:
 
 ```powershell
 dotnet build
 ```
 
-В текущем решении отдельного проекта автоматических тестов нет.
+Запуск интеграционных тестов:
+
+```powershell
+dotnet test
+```
+
+Проект [LibraryManagement.IntegrationTests](./LibraryManagement.IntegrationTests/LibraryManagement.IntegrationTests.csproj) использует NUnit, `WebApplicationFactory<Program>` и `EF Core InMemory` (окружение `Testing`), поэтому для запуска тестов не требуется подключённый сервер PostgreSQL. На текущий момент тестами покрыты базовые CRUD-операции для категорий в [CategoriesTests.cs](./LibraryManagement.IntegrationTests/CategoriesTests.cs).
