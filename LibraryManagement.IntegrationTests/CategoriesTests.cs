@@ -2,7 +2,7 @@ using System.Net;
 
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Categories;
-
+using LibraryManagement.IntegrationTests.Utils;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -61,8 +61,8 @@ public class CategoriesTests
     [Test]
     public async Task GetAll_ShouldReturnAllCategories()
     {
-        await PostAsync(new CreateCategoryDto { Name = CategoryNameHistory });
-        await PostAsync(new CreateCategoryDto { Name = CategoryNameBiography });
+        await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+        await CreateAsync(new CreateCategoryDto { Name = CategoryNameBiography });
 
         var response = await GetAllAsync();
 
@@ -79,9 +79,7 @@ public class CategoriesTests
     [Test]
     public async Task GetById_ShouldReturnCategory()
     {
-        var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
-        var createResponse = await PostAsync(createDto);
-        var createdCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse);
+        var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
 
         var getResponse = await GetByIdAsync(createdCategory!.Id);
 
@@ -89,7 +87,7 @@ public class CategoriesTests
 
         var fetchedCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(getResponse);
 
-        Assert.That(fetchedCategory!.Name, Is.EqualTo(createDto.Name));
+        Assert.That(fetchedCategory!.Name, Is.EqualTo(createdCategory.Name));
         Assert.That(fetchedCategory!.Id, Is.EqualTo(createdCategory.Id));
     }
 
@@ -116,13 +114,7 @@ public class CategoriesTests
     [Test]
     public async Task Update_ShouldReturnUpdatedCategory()
     {
-        var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
-
-        var createResponse = await PostAsync(createDto);
-
-        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
-
-        var createdCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse);
+        var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
 
         var updateDto = new UpdateCategoryDto { Name = CategoryNameBiography };
         var updateResponse = await PutAsync(updateDto, createdCategory!.Id);
@@ -133,6 +125,15 @@ public class CategoriesTests
 
         Assert.That(updatedCategory!.Name, Is.EqualTo(CategoryNameBiography));
         Assert.That(updatedCategory!.Id, Is.EqualTo(createdCategory.Id));
+    }
+
+    private async Task<ReadCategoryDto> CreateAsync(CreateCategoryDto createDto)
+    {
+        var createResponse = await PostAsync(createDto);
+
+        await createResponse.EnsureSuccessStatusCodeWithDetailAsync();
+
+        return (await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse))!;
     }
 
     private static async Task<T?> ReadResponsePayloadAsync<T>(
