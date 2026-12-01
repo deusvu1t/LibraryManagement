@@ -1,6 +1,8 @@
 using System.Net;
+
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Categories;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +59,24 @@ public class CategoriesTests
     }
 
     [Test]
+    public async Task GetAll_ShouldReturnAllCategories()
+    {
+        await PostAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+        await PostAsync(new CreateCategoryDto { Name = CategoryNameBiography });
+
+        var response = await GetAllAsync();
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var categories = await ReadResponsePayloadAsync<List<ReadCategoryDto>>(response);
+
+        Assert.That(categories, Is.Not.Null);
+        Assert.That(categories, Has.Count.EqualTo(2));
+        Assert.That(categories.Select(category => category.Name),
+            Is.EqualTo([CategoryNameBiography, CategoryNameHistory]));
+    }
+
+    [Test]
     public async Task GetById_ShouldReturnCategory()
     {
         var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
@@ -102,6 +122,11 @@ public class CategoriesTests
     private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
     {
         return await _client.PostAsJsonAsync(BaseUrl, createDto);
+    }
+
+    private async Task<HttpResponseMessage> GetAllAsync()
+    {
+        return await _client.GetAsync(BaseUrl);
     }
 
     private async Task<HttpResponseMessage> GetByIdAsync(int id)

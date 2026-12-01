@@ -1,12 +1,12 @@
 ﻿using FluentValidation;
 
+using LibraryManagement.Api.Common;
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Books;
 using LibraryManagement.Api.DTOs.Categories;
 using LibraryManagement.Api.Filters;
 using LibraryManagement.Api.Mapping;
 using LibraryManagement.Api.RequestParameters;
-using LibraryManagement.Api.Common;
 
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
@@ -54,7 +54,9 @@ public static class CategoriesEndpoints
         var categories = await dbContext.Categories.ToListAsync();
 
         var readDtos = categories
-            .Select(mapper.ToReadDto).ToList();
+        .OrderBy(category => category.Name)
+            .Select(mapper.ToReadDto)
+            .ToList();
 
         return TypedResults.Ok(readDtos);
     }
