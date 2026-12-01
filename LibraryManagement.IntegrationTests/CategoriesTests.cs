@@ -127,6 +127,20 @@ public class CategoriesTests
         Assert.That(updatedCategory!.Id, Is.EqualTo(createdCategory.Id));
     }
 
+    [Test]
+    public async Task Delete_ShouldReturnNoContentAndRemoveCategory()
+    {
+        var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+
+        var deleteResponse = await DeleteAsync(createdCategory.Id);
+
+        Assert.That(deleteResponse.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+
+        var getResponse = await GetByIdAsync(createdCategory.Id);
+
+        Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
     private async Task<ReadCategoryDto> CreateAsync(CreateCategoryDto createDto)
     {
         var createResponse = await PostAsync(createDto);
@@ -142,6 +156,15 @@ public class CategoriesTests
         return await httpResponseMessage.Content.ReadFromJsonAsync<T>();
     }
 
+    private async Task<HttpResponseMessage> GetAllAsync()
+    {
+        return await _client.GetAsync(BaseUrl);
+    }
+
+    private async Task<HttpResponseMessage> GetByIdAsync(int id)
+    {
+        return await _client.GetAsync($"{BaseUrl}/{id}");
+    }
     private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
     {
         return await _client.PostAsJsonAsync(BaseUrl, createDto);
@@ -152,14 +175,9 @@ public class CategoriesTests
         return await _client.PutAsJsonAsync($"{BaseUrl}/{id}", updateDto);
     }
 
-    private async Task<HttpResponseMessage> GetAllAsync()
+    private async Task<HttpResponseMessage> DeleteAsync(int id)
     {
-        return await _client.GetAsync(BaseUrl);
-    }
-
-    private async Task<HttpResponseMessage> GetByIdAsync(int id)
-    {
-        return await _client.GetAsync($"{BaseUrl}/{id}");
+        return await _client.DeleteAsync($"{BaseUrl}/{id}");
     }
 
     private static string? GetLocationFrom(HttpResponseMessage createResponse)
