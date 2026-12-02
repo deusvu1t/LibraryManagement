@@ -4,6 +4,7 @@ using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Categories;
 using LibraryManagement.IntegrationTests.Utils;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -77,6 +78,19 @@ public class CategoriesTests
     }
 
     [Test]
+    public async Task GetAll_ShouldReturnEmptyCollection_WhenNoCategoriesExist()
+    {
+        var response = await GetAllAsync();
+
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var categories = await ReadResponsePayloadAsync<List<ReadCategoryDto>>(response);
+
+        Assert.That(categories, Is.Not.Null);
+        Assert.That(categories, Has.Count.EqualTo(0));
+    }
+
+    [Test]
     public async Task GetById_ShouldReturnCategory()
     {
         var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
@@ -89,6 +103,18 @@ public class CategoriesTests
 
         Assert.That(fetchedCategory!.Name, Is.EqualTo(createdCategory.Name));
         Assert.That(fetchedCategory!.Id, Is.EqualTo(createdCategory.Id));
+    }
+
+    [Test]
+    public async Task GetById_ShouldReturnNotFound_IfTheCategoryDoesNotExist()
+    {
+        var nonExistentCategoryId = 99;
+
+        var getResponse = await GetByIdAsync(nonExistentCategoryId);
+
+        Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), getResponse);
     }
 
     [Test]
@@ -154,6 +180,16 @@ public class CategoriesTests
     HttpResponseMessage httpResponseMessage)
     {
         return await httpResponseMessage.Content.ReadFromJsonAsync<T>();
+    }
+
+    private static async Task AssertThatProblemDetailsContain(
+    string message,
+    HttpResponseMessage response)
+    {
+        var problemDetails = await ReadResponsePayloadAsync<ProblemDetails>(response);
+
+        Assert.That(problemDetails!.Detail, Is.Not.Null);
+        Assert.That(problemDetails!.Detail, Does.Contain(message));
     }
 
     private async Task<HttpResponseMessage> GetAllAsync()
