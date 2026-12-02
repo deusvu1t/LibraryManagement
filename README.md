@@ -41,7 +41,7 @@ REST API для управления библиотекой: каталогом 
 
 ## Локальный запуск
 
-Команды ниже выполняются из корня репозитория в PowerShell.
+Команды ниже выполняются из корня репозитория в PowerShell. Если нужно только запустить тесты, перейдите к разделу [«Сборка и тестирование»](#сборка-и-тестирование).
 
 ### 1. Восстановить зависимости
 
@@ -62,7 +62,7 @@ dotnet tool install --global dotnet-ef
 Создайте базу данных, например через `psql`:
 
 ```powershell
-psql -h localhost -p 5432 -U postgres -c "CREATE DATABASE librarydb;"
+psql -h localhost -p 5432 -U postgres -d postgres -c "CREATE DATABASE librarydb;"
 ```
 
 В [настройках Development](./LibraryManagement.Api/appsettings.Development.json) задано подключение к `localhost:5432`, базе `librarydb`, с пользователем и паролем `postgres`.
@@ -78,10 +78,10 @@ $env:ConnectionStrings__LibraryDb = "Host=localhost;Port=5432;Database=librarydb
 ### 3. Применить миграции
 
 ```powershell
-dotnet ef database update --project LibraryManagement.Api
+dotnet ef database update --project LibraryManagement.Api -- --environment Development
 ```
 
-Миграции автоматически при запуске не применяются. В режиме Development приложение сразу обращается к базе для добавления демонстрационных данных, поэтому схему нужно подготовить заранее.
+Команда использует настройки `Development` с учётом переменной `ConnectionStrings__LibraryDb`, если она задана. Примените миграции до первого запуска API. В режиме Development приложение обращается к базе при старте для добавления демонстрационных данных.
 
 ### 4. Запустить API
 
@@ -177,14 +177,14 @@ dotnet run --project LibraryManagement.Api --launch-profile http
 | `200 OK` | Успешное чтение, обновление и возврат книги |
 | `201 Created` | Успешное создание; заголовок `Location` указывает на созданный ресурс |
 | `204 No Content` | Успешное удаление, деактивация или восстановление читателя |
-| `400 Bad Request` | Неверные данные, несуществующая категория, автор, книга или читатель в теле запроса |
+| `400 Bad Request` | Неверные параметры запроса, ошибки валидации или ссылка на несуществующий ресурс в теле запроса |
 | `404 Not Found` | Запись по `id` из маршрута не найдена |
 | `409 Conflict` | Нарушение бизнес-правил (подробнее — в разделах ниже) |
 | `500 Internal Server Error` | Необработанное исключение, ответ в формате Problem Details |
 
-Ошибки возвращаются в формате Problem Details с пояснением в `detail`; ошибки валидации — со словарём `errors`. Параметр `{id}` ограничен типом `int` на уровне маршрута: например, `/api/books/abc` не соответствует маршруту и возвращает `404 Not Found`.
+Ошибки бизнес-логики возвращаются в формате Problem Details с пояснением в `detail`. Ответы валидации DTO содержат словарь `errors`. Параметр `{id}` ограничен типом `int` на уровне маршрута. Запрос `/api/books/abc` возвращает `404 Not Found` из-за отсутствия подходящего маршрута.
 
-Каждый ответ содержит заголовок `X-Response-Time-Ms` со временем обработки запроса в миллисекундах.
+Middleware добавляет заголовок `X-Response-Time-Ms` со временем от начала обработки запроса до отправки заголовков ответа.
 
 ### Пагинация
 
@@ -255,9 +255,10 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 
 Маршруты реализованы в [CategoriesEndpoints.cs](./LibraryManagement.Api/Endpoints/CategoriesEndpoints.cs) как группа Minimal API с тегом `Categories`.
 
-- `GET /api/categories` возвращает все категории без пагинации, отсортированные по названию (`Name`).
+- `GET /api/categories` возвращает `200 OK` и все категории, отсортированные по названию (`Name`). Если категорий нет, возвращается `[]`.
+- `GET /api/categories/{id}` для отсутствующей категории возвращает `404 Not Found` с идентификатором в поле `detail` ответа Problem Details.
 - Поле `name` обязательно: не пустая строка и не только пробелы, до 50 символов. Проверка выполняется FluentValidation через [ValidationFilter](./LibraryManagement.Api/Filters/ValidationFilter.cs).
-- Повтор названия возвращает `409 Conflict`. При обновлении можно оставить текущее название — проверка дубликатов исключает саму категорию.
+- Повтор названия при создании или обновлении возвращает `409 Conflict` с этим названием в поле `detail`. При обновлении можно оставить текущее название категории.
 - Категорию с книгами удалить нельзя — `409 Conflict`. Сначала нужно удалить эти книги или назначить им другую категорию.
 - `GET /api/categories/{id}/books` возвращает книги категории с пагинацией и заголовками `X-Total-Count`, `X-Total-Pages`.
 
@@ -377,7 +378,7 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 | [RequestParameters](./LibraryManagement.Api/RequestParameters/) | Параметры пагинации, фильтрации и сортировки |
 | [Common](./LibraryManagement.Api/Common/), [CustomResults](./LibraryManagement.Api/CustomResults/), [Extensions](./LibraryManagement.Api/Extensions/) | Имена заголовков ответа, результат с пагинацией и вспомогательные методы |
 | [LibraryManagement.IntegrationTests](./LibraryManagement.IntegrationTests/) | Проект интеграционных тестов на NUnit |
-| [CategoriesTests.cs](./LibraryManagement.IntegrationTests/CategoriesTests.cs) | Интеграционные тесты эндпоинтов категорий (`GET`, `GET /{id}`, `POST`, `PUT`, `DELETE`) |
+| [CategoriesTests.cs](./LibraryManagement.IntegrationTests/CategoriesTests.cs) | Сценарии чтения, создания, обновления и удаления категорий |
 | [HttpResponseMessageExtensions.cs](./LibraryManagement.IntegrationTests/Utils/HttpResponseMessageExtensions.cs) | Вспомогательные методы для проверки HTTP-ответов в тестах |
 
 ## Сборка и тестирование
@@ -385,13 +386,23 @@ GET /api/books?title=Good&categoryId=4&authorId=6&pageNumber=1&pageSize=5
 Сборка всего решения:
 
 ```powershell
-dotnet build
+dotnet build LibraryManagement.slnx
 ```
 
 Запуск интеграционных тестов:
 
 ```powershell
-dotnet test
+dotnet test LibraryManagement.slnx
 ```
 
-Проект [LibraryManagement.IntegrationTests](./LibraryManagement.IntegrationTests/LibraryManagement.IntegrationTests.csproj) использует NUnit, `WebApplicationFactory<Program>` и `EF Core InMemory` (окружение `Testing`), поэтому для запуска тестов не требуется подключённый сервер PostgreSQL. На текущий момент тестами покрыты базовые CRUD-операции для категорий в [CategoriesTests.cs](./LibraryManagement.IntegrationTests/CategoriesTests.cs).
+Тестовый хост `WebApplicationFactory<Program>` запускает API в окружении `Testing`. Перед каждым тестом база EF Core InMemory пересоздаётся, поэтому тесты можно запустить без PostgreSQL и миграций.
+
+| Запрос | Что проверяют тесты |
+| --- | --- |
+| `GET /api/categories` | Список в порядке названий и пустой массив при отсутствии категорий |
+| `GET /api/categories/{id}` | Возврат существующей категории и `404 Not Found` с идентификатором в `detail` |
+| `POST /api/categories` | `201 Created` с данными категории и заголовком `Location`, `409 Conflict` с названием в `detail` при дубликате |
+| `PUT /api/categories/{id}` | `200 OK` с новым названием и прежним идентификатором |
+| `DELETE /api/categories/{id}` | `204 No Content` и `404 Not Found` при последующем чтении удалённой категории |
+
+Сценарии описаны в [CategoriesTests.cs](./LibraryManagement.IntegrationTests/CategoriesTests.cs).

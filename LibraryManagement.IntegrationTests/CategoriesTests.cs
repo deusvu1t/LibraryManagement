@@ -110,11 +110,11 @@ public class CategoriesTests
     {
         var nonExistentCategoryId = 99;
 
-        var getResponse = await GetByIdAsync(nonExistentCategoryId);
+        var response = await GetByIdAsync(nonExistentCategoryId);
 
-        Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
-        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), getResponse);
+        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), response);
     }
 
     [Test]
@@ -135,6 +135,19 @@ public class CategoriesTests
 
         Assert.That(GetLocationFrom(createResponse),
             Does.Contain($"{BaseUrl}/{createdCategory.Id}"));
+    }
+
+    [Test]
+    public async Task Create_ShouldReturnConflict_WhenNameIsAlreadyTaken()
+    {
+        await PostAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+        var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
+
+        var createResponse = await PostAsync(createDto);
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        await AssertThatProblemDetailsContain(createDto.Name, createResponse);
     }
 
     [Test]
