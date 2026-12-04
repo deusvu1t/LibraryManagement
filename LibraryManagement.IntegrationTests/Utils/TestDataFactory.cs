@@ -39,8 +39,8 @@ internal class TestDataFactory
     {
         var createBookDto = new CreateBookDto
         {
-            Title = "Some Title",
-            TotalCopies = 3,
+            Title = title,
+            TotalCopies = totalCopies,
             AuthorIds = authorIds,
             CategoryId = categoryId
         };
@@ -52,5 +52,19 @@ internal class TestDataFactory
         var createdBook = await createBookResponse.ReadPayloadAsync<ReadBookDto>();
 
         return createdBook!;
+    }
+
+    public async Task<ReadBookDto> CreateBookAsync(
+        int categoryId,
+        string title = "Some Title",
+        int totalCopies = 3)
+    {
+        var author = await CreateAuthorAsync();
+
+        return await CreateBookAsync(
+            [author!.Id],
+            categoryId,
+            title,
+            totalCopies);
     }
 }

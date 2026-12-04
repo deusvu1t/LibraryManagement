@@ -34,4 +34,9 @@ internal static class HttpResponseMessageExtensions
         Assert.That(problemDetails!.Detail, Is.Not.Null);
         Assert.That(problemDetails!.Detail, Does.Contain(message));
     }
+
+    public static string? GetHeaderValue(this HttpResponseMessage response, string key)
+    {
+        return response.Headers.GetValues(key).FirstOrDefault();
+    }
 }
