@@ -1,13 +1,10 @@
 using System.Net;
 
 using LibraryManagement.Api.DataAccess;
-using LibraryManagement.Api.DTOs.Authors;
-using LibraryManagement.Api.DTOs.Books;
 using LibraryManagement.Api.DTOs.Categories;
 using LibraryManagement.IntegrationTests.Utils;
 
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -21,6 +18,7 @@ public class CategoriesTests
 {
     private WebApplicationFactory<Program> _factory;
     private HttpClient _client;
+    private TestDataFactory _testDataFactory;
     private const string BaseUrl = "/api/categories";
     private const string CategoryNameHistory = "History";
     private const string CategoryNameBiography = "Biography";
@@ -42,6 +40,7 @@ public class CategoriesTests
                 });
             });
         _client = _factory.CreateClient();
+        _testDataFactory = new TestDataFactory(_client);
     }
 
     [OneTimeTearDown]
@@ -72,7 +71,7 @@ public class CategoriesTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        var categories = await ReadResponsePayloadAsync<List<ReadCategoryDto>>(response);
+        var categories = await response.ReadPayloadAsync<List<ReadCategoryDto>>();
 
         Assert.That(categories, Is.Not.Null);
         Assert.That(categories, Has.Count.EqualTo(2));
@@ -87,7 +86,7 @@ public class CategoriesTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        var categories = await ReadResponsePayloadAsync<List<ReadCategoryDto>>(response);
+        var categories = await response.ReadPayloadAsync<List<ReadCategoryDto>>();
 
         Assert.That(categories, Is.Not.Null);
         Assert.That(categories, Has.Count.EqualTo(0));
@@ -102,7 +101,7 @@ public class CategoriesTests
 
         Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        var fetchedCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(getResponse);
+        var fetchedCategory = await getResponse.ReadPayloadAsync<ReadCategoryDto>();
 
         Assert.That(fetchedCategory!.Name, Is.EqualTo(createdCategory.Name));
         Assert.That(fetchedCategory!.Id, Is.EqualTo(createdCategory.Id));
@@ -117,7 +116,7 @@ public class CategoriesTests
 
         Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
-        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), response);
+        await response.AssertThatProblemDetailsContain(nonExistentCategoryId.ToString());
     }
 
     [Test]
@@ -129,14 +128,14 @@ public class CategoriesTests
 
         Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Created));
 
-        var createdCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse);
+        var createdCategory = await createResponse.ReadPayloadAsync<ReadCategoryDto>();
 
 
         Assert.That(createdCategory, Is.Not.Null);
         Assert.That(createdCategory.Name, Is.EqualTo(createDto.Name));
         Assert.That(createdCategory.Id, Is.GreaterThan(0));
 
-        Assert.That(GetLocationFrom(createResponse),
+        Assert.That(createResponse.GetLocation(),
             Does.Contain($"{BaseUrl}/{createdCategory.Id}"));
     }
 
@@ -150,7 +149,7 @@ public class CategoriesTests
 
         Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
-        await AssertThatProblemDetailsContain(CategoryNameHistory, createResponse);
+        await createResponse.AssertThatProblemDetailsContain(CategoryNameHistory);
     }
 
     [Test]
@@ -163,7 +162,7 @@ public class CategoriesTests
 
         Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-        var updatedCategory = await ReadResponsePayloadAsync<ReadCategoryDto>(updateResponse);
+        var updatedCategory = await updateResponse.ReadPayloadAsync<ReadCategoryDto>();
 
         Assert.That(updatedCategory!.Name, Is.EqualTo(CategoryNameBiography));
         Assert.That(updatedCategory!.Id, Is.EqualTo(createdCategory.Id));
@@ -178,7 +177,7 @@ public class CategoriesTests
 
         Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
-        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), updateResponse);
+        await updateResponse.AssertThatProblemDetailsContain(nonExistentCategoryId.ToString());
     }
 
     [Test]
@@ -192,7 +191,7 @@ public class CategoriesTests
 
         Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
-        await AssertThatProblemDetailsContain(CategoryNameBiography, updateResponse); ;
+        await updateResponse.AssertThatProblemDetailsContain(CategoryNameBiography); ;
     }
 
     [Test]
@@ -217,7 +216,7 @@ public class CategoriesTests
 
         Assert.That(problemDetails.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
-        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), problemDetails);
+        await problemDetails.AssertThatProblemDetailsContain(nonExistentCategoryId.ToString());
     }
 
     [Test]
@@ -225,30 +224,15 @@ public class CategoriesTests
     {
         var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
 
-        var createAuthorDto = new CreateAuthorDto
-        {
-            FirstName = "John",
-            LastName = "Doe",
-            YearOfBirth = 1980
-        };
+        var createdAuthor = await _testDataFactory.CreateAuthorAsync();
 
-        var createAuthorResponse = await _client.PostAsJsonAsync("api/authors", createAuthorDto);
-        var createdAuthor = await ReadResponsePayloadAsync<ReadAuthorDetailDto>(createAuthorResponse);
-
-        var createBookDto = new CreateBookDto
-        {
-            Title = "Some Title",
-            TotalCopies = 3,
-            AuthorIds = [createdAuthor!.Id],
-            CategoryId = createdCategory.Id
-        };
-        await _client.PostAsJsonAsync("api/books", createBookDto);
+        var createBookDto = await _testDataFactory.CreateBookAsync([createdAuthor.Id], createdCategory.Id);
 
         var deleteResponse = await DeleteAsync(createdCategory.Id);
 
         Assert.That(deleteResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
-        await AssertThatProblemDetailsContain(createdCategory.Id.ToString(), deleteResponse);
+        await deleteResponse.AssertThatProblemDetailsContain(createdCategory.Id.ToString());
     }
 
     private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
@@ -262,24 +246,10 @@ public class CategoriesTests
 
         await createResponse.EnsureSuccessStatusCodeWithDetailAsync();
 
-        return (await ReadResponsePayloadAsync<ReadCategoryDto>(createResponse))!;
+        return (await createResponse.ReadPayloadAsync<ReadCategoryDto>())!;
     }
 
-    private static async Task<T?> ReadResponsePayloadAsync<T>(
-    HttpResponseMessage httpResponseMessage)
-    {
-        return await httpResponseMessage.Content.ReadFromJsonAsync<T>();
-    }
 
-    private static async Task AssertThatProblemDetailsContain(
-    string message,
-    HttpResponseMessage response)
-    {
-        var problemDetails = await ReadResponsePayloadAsync<ProblemDetails>(response);
-
-        Assert.That(problemDetails!.Detail, Is.Not.Null);
-        Assert.That(problemDetails!.Detail, Does.Contain(message));
-    }
 
     private async Task<HttpResponseMessage> GetAllAsync()
     {
@@ -302,8 +272,4 @@ public class CategoriesTests
         return await _client.DeleteAsync($"{BaseUrl}/{id}");
     }
 
-    private static string? GetLocationFrom(HttpResponseMessage createResponse)
-    {
-        return createResponse.Headers.Location?.ToString();
-    }
 }
