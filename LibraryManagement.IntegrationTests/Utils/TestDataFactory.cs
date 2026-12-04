@@ -51,6 +51,6 @@ internal class TestDataFactory
 
         var createdBook = await createBookResponse.ReadPayloadAsync<ReadBookDto>();
 
-        return createdBook;
+        return createdBook!;
     }
 }
