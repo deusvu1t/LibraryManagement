@@ -1,8 +1,11 @@
 using System.Net;
 
 using LibraryManagement.Api.DataAccess;
+using LibraryManagement.Api.DTOs.Authors;
+using LibraryManagement.Api.DTOs.Books;
 using LibraryManagement.Api.DTOs.Categories;
 using LibraryManagement.IntegrationTests.Utils;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -140,14 +143,14 @@ public class CategoriesTests
     [Test]
     public async Task Create_ShouldReturnConflict_WhenNameIsAlreadyTaken()
     {
-        await PostAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+        await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
         var createDto = new CreateCategoryDto { Name = CategoryNameHistory };
 
         var createResponse = await PostAsync(createDto);
 
         Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
-        await AssertThatProblemDetailsContain(createDto.Name, createResponse);
+        await AssertThatProblemDetailsContain(CategoryNameHistory, createResponse);
     }
 
     [Test]
@@ -167,6 +170,32 @@ public class CategoriesTests
     }
 
     [Test]
+    public async Task Update_ShouldReturnNotFound_WhenNoCategoryWithTheGivenIdExist()
+    {
+        var nonExistentCategoryId = 99;
+        var updateDto = new UpdateCategoryDto { Name = CategoryNameBiography };
+        var updateResponse = await PutAsync(updateDto, nonExistentCategoryId);
+
+        Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), updateResponse);
+    }
+
+    [Test]
+    public async Task Update_ShouldReturnConflict_WhenNewNameIsTaken()
+    {
+        await CreateAsync(new CreateCategoryDto { Name = CategoryNameBiography });
+        var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+
+        var updateDto = new UpdateCategoryDto { Name = CategoryNameBiography };
+        var updateResponse = await PutAsync(updateDto, createdCategory.Id);
+
+        Assert.That(updateResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        await AssertThatProblemDetailsContain(CategoryNameBiography, updateResponse); ;
+    }
+
+    [Test]
     public async Task Delete_ShouldReturnNoContentAndRemoveCategory()
     {
         var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
@@ -178,6 +207,53 @@ public class CategoriesTests
         var getResponse = await GetByIdAsync(createdCategory.Id);
 
         Assert.That(getResponse.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+    }
+
+    [Test]
+    public async Task Delete_ShouldReturnNotFound_IfTheCategoryDoesNotExist()
+    {
+        var nonExistentCategoryId = 99;
+        var problemDetails = await DeleteAsync(nonExistentCategoryId);
+
+        Assert.That(problemDetails.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+        await AssertThatProblemDetailsContain(nonExistentCategoryId.ToString(), problemDetails);
+    }
+
+    [Test]
+    public async Task Delete_ShouldReturnConflict_WhenCategoryHasBooks()
+    {
+        var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
+
+        var createAuthorDto = new CreateAuthorDto
+        {
+            FirstName = "John",
+            LastName = "Doe",
+            YearOfBirth = 1980
+        };
+
+        var createAuthorResponse = await _client.PostAsJsonAsync("api/authors", createAuthorDto);
+        var createdAuthor = await ReadResponsePayloadAsync<ReadAuthorDetailDto>(createAuthorResponse);
+
+        var createBookDto = new CreateBookDto
+        {
+            Title = "Some Title",
+            TotalCopies = 3,
+            AuthorIds = [createdAuthor!.Id],
+            CategoryId = createdCategory.Id
+        };
+        await _client.PostAsJsonAsync("api/books", createBookDto);
+
+        var deleteResponse = await DeleteAsync(createdCategory.Id);
+
+        Assert.That(deleteResponse.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+        await AssertThatProblemDetailsContain(createdCategory.Id.ToString(), deleteResponse);
+    }
+
+    private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
+    {
+        return await _client.PostAsJsonAsync(BaseUrl, createDto);
     }
 
     private async Task<ReadCategoryDto> CreateAsync(CreateCategoryDto createDto)
@@ -214,10 +290,7 @@ public class CategoriesTests
     {
         return await _client.GetAsync($"{BaseUrl}/{id}");
     }
-    private async Task<HttpResponseMessage> PostAsync<T>(T createDto)
-    {
-        return await _client.PostAsJsonAsync(BaseUrl, createDto);
-    }
+
 
     private async Task<HttpResponseMessage> PutAsync<T>(T updateDto, int id)
     {
