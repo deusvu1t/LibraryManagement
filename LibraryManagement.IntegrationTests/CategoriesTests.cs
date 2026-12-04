@@ -153,6 +153,27 @@ public class CategoriesTests
     }
 
     [Test]
+    public async Task Create_ShouldReturnBadRequest_WhenNameIsEmpty()
+    {
+        var createDto = new CreateCategoryDto { Name = string.Empty };
+
+        var createResponse = await PostAsync(createDto);
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
+    public async Task Create_ShouldReturnBadRequest_WhenNameIsTooLong()
+    {
+        var createDto = new CreateCategoryDto
+        { Name = "VeryLongName____________________________________________________________________________________________" };
+
+        var createResponse = await PostAsync(createDto);
+
+        Assert.That(createResponse.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+    }
+
+    [Test]
     public async Task Update_ShouldReturnUpdatedCategory()
     {
         var createdCategory = await CreateAsync(new CreateCategoryDto { Name = CategoryNameHistory });
