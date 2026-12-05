@@ -5,6 +5,7 @@ using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Books;
 using LibraryManagement.Api.Entities;
 using LibraryManagement.Api.Errors;
+using LibraryManagement.Api.Extensions;
 using LibraryManagement.Api.Mapping;
 using LibraryManagement.Api.RequestParameters;
 using LibraryManagement.Api.RequestParameters.Enums;
@@ -25,7 +26,7 @@ public class BooksService(
     {
         var query = dbContext.Books
             .Include(book => book.Category)
-            .Include(book => book.Authors)
+            .Include(book => book.Authors.OrderBy(author => author.Id))
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(filteringParameters.Title))
@@ -47,7 +48,7 @@ public class BooksService(
                     author => author.Id == filteringParameters.AuthorId));
         }
 
-        query = sortingParameters.SortBy switch
+        IOrderedQueryable<Book> orderedQuery = sortingParameters.SortBy switch
         {
             BookSortBy.Title => sortingParameters.SortDirection == SortDirection.Acs ?
                 query.OrderBy(book => book.Title) :
@@ -59,29 +60,18 @@ public class BooksService(
 
             _ => query.OrderBy(book => book.Id)
         };
+        orderedQuery = orderedQuery.ThenBy(book => book.Id);
 
-        var totalCount = await query.CountAsync();
-
-        var books = await query
-        .Skip((pagination.PageNumber - 1) * pagination.PageSize)
-        .Take(pagination.PageSize)
-        .ToListAsync();
-
-        var readDtos = books
-            .Select(mapper.ToReadDto)
-            .ToList();
-
-        return new PagedResult<ReadBookDto>(
-            readDtos,
-            totalCount,
-            pagination);
+        return await orderedQuery.ToPagedResult(
+            pagination,
+            book => mapper.ToReadDto(book));
     }
 
     public async Task<ErrorOr<ReadBookDto>> GetByIdAsync(int id)
     {
         var book = await dbContext.Books
             .Include(book => book.Category)
-            .Include(book => book.Authors)
+            .Include(book => book.Authors.OrderBy(author => author.Id))
             .FirstOrDefaultAsync(book => book.Id == id);
 
         if (book is null)
@@ -106,6 +96,7 @@ public class BooksService(
 
         var authors = await dbContext.Authors
             .Where(author => uniqueAuthorIds.Contains(author.Id))
+            .OrderBy(author => author.Id)
             .ToListAsync();
 
         if (authors.Count != uniqueAuthorIds.Count)
@@ -147,6 +138,7 @@ public class BooksService(
 
         var authors = await dbContext.Authors
             .Where(author => uniqueAuthorIds.Contains(author.Id))
+            .OrderBy(author => author.Id)
             .ToListAsync();
 
         if (authors.Count != uniqueAuthorIds.Count)

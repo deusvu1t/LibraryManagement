@@ -51,10 +51,11 @@ public static class CategoriesEndpoints
         LibraryDbContext dbContext,
         CategoryMapper mapper)
     {
-        var categories = await dbContext.Categories.ToListAsync();
+        var categories = await dbContext.Categories
+            .OrderBy(category => category.Name)
+            .ToListAsync();
 
         var readDtos = categories
-        .OrderBy(category => category.Name)
             .Select(mapper.ToReadDto)
             .ToList();
 
@@ -99,26 +100,17 @@ public static class CategoriesEndpoints
 
         var query = dbContext.Books
             .Include(book => book.Category)
-            .Include(book => book.Authors)
+            .Include(book => book.Authors.OrderBy(author => author.Id))
             .Where(book => book.CategoryId == id)
-            .AsQueryable();
+            .OrderBy(book => book.Id);
 
-        var totalCount = await query.CountAsync();
-        var totalPages = (int)Math.Ceiling((double)totalCount / pagination.PageSize);
+        var pagedResult = await query.ToPagedResult(
+            pagination,
+            author => mapper.ToReadDto(author));
 
-        var books = await query
-        .OrderBy(book => book.Id)
-        .Skip((pagination.PageNumber - 1) * pagination.PageSize)
-        .Take(pagination.PageSize)
-        .ToListAsync();
+        httpContext.Response.AppendPaginationHeaders(pagedResult);
 
-        var readDtos = books
-            .Select(mapper.ToReadDto)
-            .ToList();
-
-        httpContext.Response.AppendPaginationHeaders(totalCount, totalPages);
-
-        return TypedResults.Ok(readDtos);
+        return TypedResults.Ok(pagedResult.Items);
     }
 
     private static async Task<Results<CreatedAtRoute<ReadCategoryDto>, ProblemHttpResult>> Create(

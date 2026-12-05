@@ -4,6 +4,7 @@ using LibraryManagement.Api.CustomResults;
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Authors;
 using LibraryManagement.Api.Errors;
+using LibraryManagement.Api.Extensions;
 using LibraryManagement.Api.Mapping;
 using LibraryManagement.Api.RequestParameters;
 using LibraryManagement.Api.Services.Contracts;
@@ -19,28 +20,18 @@ public class AuthorsService(
 {
     public async Task<ErrorOr<PagedResult<ReadAuthorDto>>> GetAllAsync(PaginationParameters pagination)
     {
-        var totalCount = await dbContext.Authors.CountAsync();
+        var query = dbContext.Authors
+            .OrderBy(author => author.Id);
 
-        var authors = await dbContext.Authors
-            .OrderBy(author => author.Id)
-            .Skip((pagination.PageNumber - 1) * pagination.PageSize)
-            .Take(pagination.PageSize)
-            .ToListAsync();
-
-        var readDtos = authors
-            .Select(mapper.ToReadDto)
-            .ToList();
-
-        return new PagedResult<ReadAuthorDto>(
-            readDtos,
-            totalCount,
-            pagination);
+        return await query.ToPagedResult(
+            pagination,
+            author => mapper.ToReadDto(author));
     }
 
     public async Task<ErrorOr<ReadAuthorDetailDto>> GetByIdAsync(int id)
     {
         var author = await dbContext.Authors
-            .Include(author => author.Books)
+            .Include(author => author.Books.OrderBy(book => book.Id))
             .FirstOrDefaultAsync(author => author.Id == id);
 
         if (author is null)
@@ -63,7 +54,7 @@ public class AuthorsService(
     public async Task<ErrorOr<ReadAuthorDetailDto>> UpdateAsync(int id, UpdateAuthorDto updateDto)
     {
         var existingAuthor = await dbContext.Authors
-            .Include(author => author.Books)
+            .Include(author => author.Books.OrderBy(author => author.Id))
             .FirstOrDefaultAsync(author => author.Id == id);
 
         if (existingAuthor is null)
@@ -82,7 +73,7 @@ public class AuthorsService(
         JsonPatchDocument<PatchAuthorDto> patchDocument)
     {
         var existingAuthor = await dbContext.Authors
-            .Include(author => author.Books)
+            .Include(author => author.Books.OrderBy(author => author.Id))
             .FirstOrDefaultAsync(author => author.Id == id);
 
         if (existingAuthor is null)

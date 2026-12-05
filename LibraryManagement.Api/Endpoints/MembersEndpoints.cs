@@ -82,22 +82,13 @@ public static class MembersEndpoints
                 return MemberErrors.InvalidStatus();
         }
 
-        var totalCount = await query.CountAsync();
-        var totalPages = (int)Math.Ceiling((double)totalCount / pagination.PageSize);
-
-        var members = await query
+        var pagedResult = await query
             .OrderBy(member => member.Id)
-            .Skip((pagination.PageNumber - 1) * pagination.PageSize)
-            .Take(pagination.PageSize)
-            .ToListAsync();
+            .ToPagedResult(pagination, member => mapper.ToReadDto(member));
 
-        var readDtos = members
-            .Select(mapper.ToReadDto)
-            .ToList();
+        httpContext.Response.AppendPaginationHeaders(pagedResult);
 
-        httpContext.Response.AppendPaginationHeaders(totalCount, totalPages);
-
-        return TypedResults.Ok(readDtos);
+        return TypedResults.Ok(pagedResult.Items);
     }
 
     private static async Task<Results<Ok<List<ReadLoanDto>>, ProblemHttpResult>> GetLoans(
@@ -117,6 +108,7 @@ public static class MembersEndpoints
             .Include(loan => loan.Member)
             .Where(loan => loan.MemberId == id)
             .OrderByDescending(loan => loan.LoanDate)
+            .ThenByDescending(loan => loan.Id)
             .ToListAsync();
 
         var loanDtos = loans.Select(mapper.ToReadDto).ToList();

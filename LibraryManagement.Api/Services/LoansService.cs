@@ -5,6 +5,7 @@ using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Loans;
 using LibraryManagement.Api.Entities;
 using LibraryManagement.Api.Errors;
+using LibraryManagement.Api.Extensions;
 using LibraryManagement.Api.Mapping;
 using LibraryManagement.Api.RequestParameters;
 using LibraryManagement.Api.RequestParameters.Enums;
@@ -55,7 +56,7 @@ public class LoansService(
                 _ => query
             };
         }
-        query = sortingParameters.SortBy switch
+        IOrderedQueryable<Loan> orderedQuery = sortingParameters.SortBy switch
         {
             LoanSortBy.DueDate => sortingParameters.SortDirection == SortDirection.Acs ?
                 query.OrderBy(loan => loan.DueDate) :
@@ -67,22 +68,11 @@ public class LoansService(
 
             _ => query.OrderBy(loan => loan.Id)
         };
+        orderedQuery = orderedQuery.ThenBy(loan => loan.Id);
 
-        var totalCount = await query.CountAsync();
-
-        var loans = await query
-        .Skip((pagination.PageNumber - 1) * pagination.PageSize)
-        .Take(pagination.PageSize)
-        .ToListAsync();
-
-        var readDtos = loans
-            .Select(mapper.ToReadDto)
-            .ToList();
-
-        return new PagedResult<ReadLoanDto>(
-            readDtos,
-            totalCount,
-            pagination);
+        return await orderedQuery.ToPagedResult(
+            pagination,
+            loan => mapper.ToReadDto(loan));
     }
 
     public async Task<ErrorOr<ReadLoanDto>> GetByIdAsync(int id)
