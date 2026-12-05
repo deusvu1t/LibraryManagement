@@ -1,6 +1,7 @@
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Loans;
 using LibraryManagement.Api.DTOs.Members;
+using LibraryManagement.Api.Errors;
 using LibraryManagement.Api.Extensions;
 using LibraryManagement.Api.Filters;
 using LibraryManagement.Api.Mapping;
@@ -78,9 +79,7 @@ public static class MembersEndpoints
                 break;
 
             default:
-                return TypedResults.Problem(
-                    detail: "Status must be active, inactive, or all.",
-                    statusCode: StatusCodes.Status400BadRequest);
+                return MemberErrors.InvalidStatus();
         }
 
         var totalCount = await query.CountAsync();
@@ -110,9 +109,7 @@ public static class MembersEndpoints
 
         if (member is null)
         {
-            return TypedResults.Problem(
-                detail: $"A member with Id {id} has not been found.",
-                statusCode: StatusCodes.Status404NotFound);
+            return MemberErrors.NotFound(id);
         }
 
         var loans = await dbContext.Loans
@@ -136,9 +133,7 @@ public static class MembersEndpoints
 
         if (member is null)
         {
-            return TypedResults.Problem(
-                detail: $"A member with Id {id} has not been found.",
-                statusCode: StatusCodes.Status404NotFound);
+            return MemberErrors.NotFound(id);
         }
 
         return TypedResults.Ok(mapper.ToReadDto(member));
@@ -171,9 +166,7 @@ public static class MembersEndpoints
 
         if (existingMember is null)
         {
-            return TypedResults.Problem(
-                detail: $"A member with Id {id} has not been found.",
-                statusCode: StatusCodes.Status404NotFound);
+            return MemberErrors.NotFound(id);
         }
 
         mapper.UpdateEntity(updateDto, existingMember);
@@ -192,9 +185,7 @@ public static class MembersEndpoints
 
         if (hasActiveLoans)
         {
-            return TypedResults.Problem(
-                detail: $"A member with Id {id} has active loans and cannot be deleted.",
-                statusCode: StatusCodes.Status409Conflict);
+            return MemberErrors.HasActiveLoans(id);
         }
 
         return await SetMemberActiveStatus(id, false, dbContext);
@@ -216,9 +207,7 @@ public static class MembersEndpoints
 
         if (member is null)
         {
-            return TypedResults.Problem(
-                detail: $"A member with Id {id} has not been found.",
-                statusCode: StatusCodes.Status404NotFound);
+            return MemberErrors.NotFound(id);
         }
 
         member.IsActive = isActive;

@@ -1,10 +1,21 @@
-using ErrorOr;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace LibraryManagement.Api.Errors;
 
 public static class MemberErrors
 {
-    public static Error MemberNotFound(int id) =>
-        Error.NotFound(
-            description: $"A member with Id {id} has not been found.");
+    public static ProblemHttpResult InvalidStatus() =>
+        TypedResults.Problem(
+            detail: "Status must be active, inactive, or all.",
+            statusCode: StatusCodes.Status400BadRequest);
+
+    public static ProblemHttpResult NotFound(int id) =>
+        TypedResults.Problem(
+            detail: $"A member with Id {id} has not been found.",
+            statusCode: StatusCodes.Status404NotFound);
+
+    public static ProblemHttpResult HasActiveLoans(int id) =>
+        TypedResults.Problem(
+            detail: $"A member with Id {id} has active loans and cannot be deleted.",
+            statusCode: StatusCodes.Status409Conflict);
 }

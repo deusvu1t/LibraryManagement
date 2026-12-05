@@ -91,14 +91,9 @@ public class AuthorsController(
         int id,
         JsonPatchDocument<PatchAuthorDto> patchDocument)
     {
-        var patchDto = new PatchAuthorDto();
-        patchDocument.ApplyTo(
-            patchDto,
-            jsonPatchError => ModelState.AddModelError(
-                jsonPatchError.AffectedObject.GetType().Name,
-                jsonPatchError.ErrorMessage));
 
-        if (!TryValidateModel(patchDto))
+
+        if (!IsPatchDocumentValid(patchDocument))
         {
             return ValidationProblem(ModelState);
         }
@@ -127,5 +122,16 @@ public class AuthorsController(
         }
 
         return NoContent();
+    }
+    private bool IsPatchDocumentValid(JsonPatchDocument<PatchAuthorDto> patchDocument)
+    {
+        var patchDto = new PatchAuthorDto();
+        patchDocument.ApplyTo(
+            patchDto,
+            jsonPatchError => ModelState.AddModelError(
+                jsonPatchError.AffectedObject.GetType().Name,
+                jsonPatchError.ErrorMessage));
+
+        return TryValidateModel(patchDto);
     }
 }
