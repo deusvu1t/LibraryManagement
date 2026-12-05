@@ -1,9 +1,8 @@
-﻿using FluentValidation;
-
-using LibraryManagement.Api.Common;
+using FluentValidation;
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Books;
 using LibraryManagement.Api.DTOs.Categories;
+using LibraryManagement.Api.Extensions;
 using LibraryManagement.Api.Filters;
 using LibraryManagement.Api.Mapping;
 using LibraryManagement.Api.RequestParameters;
@@ -120,8 +119,7 @@ public static class CategoriesEndpoints
             .Select(mapper.ToReadDto)
             .ToList();
 
-        httpContext.Response.Headers.Append(ResponseHeaders.TotalCount, totalCount.ToString());
-        httpContext.Response.Headers.Append(ResponseHeaders.TotalPages, totalPages.ToString());
+        httpContext.Response.AppendPaginationHeaders(totalCount, totalPages);
 
         return TypedResults.Ok(readDtos);
     }

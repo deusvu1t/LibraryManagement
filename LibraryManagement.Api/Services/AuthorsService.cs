@@ -36,6 +36,7 @@ public class AuthorsService(
             totalCount,
             pagination);
     }
+
     public async Task<ErrorOr<ReadAuthorDetailDto>> GetByIdAsync(int id)
     {
         var author = await dbContext.Authors

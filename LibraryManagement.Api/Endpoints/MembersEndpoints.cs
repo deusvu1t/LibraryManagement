@@ -1,7 +1,7 @@
-using LibraryManagement.Api.Common;
 using LibraryManagement.Api.DataAccess;
 using LibraryManagement.Api.DTOs.Loans;
 using LibraryManagement.Api.DTOs.Members;
+using LibraryManagement.Api.Extensions;
 using LibraryManagement.Api.Filters;
 using LibraryManagement.Api.Mapping;
 using LibraryManagement.Api.RequestParameters;
@@ -96,8 +96,7 @@ public static class MembersEndpoints
             .Select(mapper.ToReadDto)
             .ToList();
 
-        httpContext.Response.Headers.Append(ResponseHeaders.TotalCount, totalCount.ToString());
-        httpContext.Response.Headers.Append(ResponseHeaders.TotalPages, totalPages.ToString());
+        httpContext.Response.AppendPaginationHeaders(totalCount, totalPages);
 
         return TypedResults.Ok(readDtos);
     }
