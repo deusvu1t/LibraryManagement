@@ -24,47 +24,14 @@ public class BooksService(
         BookFilteringParameters filteringParameters,
         SortingParameters<BookSortBy> sortingParameters)
     {
-        var query = dbContext.Books
+        return await dbContext.Books
             .Include(book => book.Category)
             .Include(book => book.Authors.OrderBy(author => author.Id))
-            .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(filteringParameters.Title))
-        {
-            query = query.Where(
-                book => book.Title.Contains(filteringParameters.Title));
-        }
-
-        if (filteringParameters.CategoryId is not null)
-        {
-            query = query.Where(
-                book => book.CategoryId == filteringParameters.CategoryId);
-        }
-
-        if (filteringParameters.AuthorId is not null)
-        {
-            query = query.Where(
-                book => book.Authors.Any(
-                    author => author.Id == filteringParameters.AuthorId));
-        }
-
-        IOrderedQueryable<Book> orderedQuery = sortingParameters.SortBy switch
-        {
-            BookSortBy.Title => sortingParameters.SortDirection == SortDirection.Acs ?
-                query.OrderBy(book => book.Title) :
-                query.OrderByDescending(book => book.Title),
-
-            BookSortBy.AvailableCopies => sortingParameters.SortDirection == SortDirection.Acs ?
-                query.OrderBy(book => book.AvailableCopies) :
-                query.OrderByDescending(book => book.AvailableCopies),
-
-            _ => query.OrderBy(book => book.Id)
-        };
-        orderedQuery = orderedQuery.ThenBy(book => book.Id);
-
-        return await orderedQuery.ToPagedResult(
-            pagination,
-            book => mapper.ToReadDto(book));
+            .ApplyFiltering(filteringParameters)
+            .ApplySorting(sortingParameters)
+            .ToPagedResult(
+                pagination,
+                book => mapper.ToReadDto(book));
     }
 
     public async Task<ErrorOr<ReadBookDto>> GetByIdAsync(int id)
